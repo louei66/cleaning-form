@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>清潔作業回報系統</title>
+  <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+  <style>
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+    body { margin: 0; padding: 14px; background: #f4f6f8; color: #222; }
+    .tabs { display: flex; gap: 8px; margin-bottom: 14px; }
+    .tab-btn {
+      flex: 1; padding: 12px; font-size: 15px; font-weight: 700; border: none;
+      border-radius: 10px; background: #e2e8f0; color: #475569; cursor: pointer;
+    }
+    .tab-btn.active { background: #06c755; color: #fff; }
+    .card { background: #fff; border-radius: 12px; padding: 18px; box-shadow: 0 2px 8px rgba(0,0,0,0.06); }
+    .hidden { display: none; }
+    .group { margin-bottom: 16px; }
+    label.title { display: block; font-weight: 700; margin-bottom: 8px; font-size: 15px; }
+    input[type="date"], input[type="month"], select, input[type="text"] {
+      width: 100%; padding: 11px; font-size: 16px; border: 1px solid #d0d7de;
+      border-radius: 8px; background: #fff;
+    }
+    .check-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+    .check-item {
+      display: flex; align-items: center; gap: 8px; padding: 10px; font-size: 14px;
+      border: 1px solid #d0d7de; border-radius: 8px; background: #fafafa; cursor: pointer;
+    }
+    .check-item input { width: 18px; height: 18px; accent-color: #06c755; flex-shrink: 0; }
+    button.primary {
+      width: 100%; padding: 14px; font-size: 17px; font-weight: 700; color: #fff;
+      background: #06c755; border: none; border-radius: 10px; cursor: pointer;
+    }
+    button.primary:disabled { background: #9ca3af; cursor: not-allowed; }
+    .summary-bar {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 10px 14px; background: #ecfdf5; color: #065f46; border-radius: 8px;
+      font-weight: 700; margin: 14px 0;
+    }
+    .record-card {
+      border: 1px solid #e5e7eb; border-radius: 10px; padding: 12px; margin-bottom: 10px;
+      background: #fafafa;
+    }
+    .record-top { display: flex; justify-content: space-between; font-weight: 700; margin-bottom: 6px; }
+    .badge { background: #06c755; color: #fff; padding: 2px 8px; border-radius: 6px; font-size: 13px; }
+    .record-meta { font-size: 13px; color: #555; line-height: 1.5; }
+    .loading-text { text-align: center; color: #666; padding: 20px 0; font-size: 14px; }
+  </style>
+</head>
+<body>
+
+  <!-- 頂部分頁切換 -->
+  <div class="tabs">
+    <button class="tab-btn active" id="btnTabForm" onclick="switchTab('form')">📝 新增回報</button>
+    <button class="tab-btn" id="btnTabHistory" onclick="switchTab('history')">📋 我的紀錄</button>
+  </div>
+
+  <!-- 分頁一：新增回報 -->
+  <div class="card" id="tabForm">
+    <div id="configLoading" class="loading-text">⏳ 正在從試算表載入最新名單...</div>
+
+    <div id="formContent" class="hidden">
+      <div class="group">
+        <label class="title" for="reportDate">1. 打掃日期</label>
+        <input type="date" id="reportDate" />
+      </div>
+
+      <div class="group">
+        <label class="title" for="roomSelect">2. 選擇房源</label>
+        <select id="roomSelect"></select>
+      </div>
+
+      <div class="group">
+        <label class="title">3. 清掃人員（可複選，最多 3 位）</label>
+        <div class="check-grid" id="cleanerGroup"></div>
+      </div>
+
+      <div class="group">
+        <label class="title">4. 作業內容（可複選）</label>
+        <div class="check-grid" id="taskGroup"></div>
+        <input type="text" id="customTask" placeholder="其他補充（例如：放水菸補平底鍋）" style="margin-top: 8px;" />
+      </div>
+
+      <button class="primary" id="submitBtn" onclick="submitReport()">送出回報</button>
+    </div>
+  </div>
+
+  <!-- 分頁二：查詢本月已回報紀錄 -->
+  <div class="card hidden" id="tabHistory">
+    <div class="group">
+      <label class="title" for="queryCleaner">選擇查詢人員</label>
+      <select id="queryCleaner"></select>
+    </div>
+
+    <div class="group">
+      <label class="title" for="queryMonth">查詢月份</label>
+      <input type="month" id="queryMonth" />
+    </div>
+
+    <button class="primary" id="queryBtn" onclick="loadHistory()">查詢紀錄</button>
+
+    <div id="historySummary" class="summary-bar hidden">
+      <span id="summaryLabel">查詢結果</span>
+      <span id="summaryCount">0 筆</span>
+    </div>
+
+    <div id="historyList"></div>
+  </div>
+
+  <script>
+    // ====== 請替換成你的設定 ======
+    const LIFF_ID = '2013293143-4vOV9jQX';
+    const GAS_URL = 'https://liff.line.me/2013293143-4vOV9jQX';
+    // =============================
+
+    let lineDisplayName = '';
+    let configLoaded = false;
+
+    // 設定預設日期（今日）與預設月份（本月）
+    const now = new Date();
+    const yyyy = now.getFullYear();
+    const mm = String(now.getMonth() + 1).padStart(2, '0');
+    const dd = String(now.getDate()).padStart(2, '0');
+    document.getElementById('reportDate').value = `${yyyy}-${mm}-${dd}`;
+    document.getElementById('queryMonth').value = `${yyyy}-${mm}`;
+
+    // 啟動流程：同時初始化 LIFF 與載入動態名單
+    async function bootstrap() {
+      await Promise.allSettled([initLiff(), loadConfig()]);
+      autoMatchCleaner();
+    }
+
+    async function initLiff() {
+      try {
+        await liff.init({ liffId: LIFF_ID });
+        if (!liff.isLoggedIn()) {
+          liff.login();
+          return;
+        }
+        const profile = await liff.getProfile();
+        lineDisplayName = profile.displayName || '';
+      } catch (err) {
+        console.error('LIFF 初始化失敗:', err);
+      }
+    }
+
+    // 從 GAS doGet() 動態載入房源、人員與作業清單
+    async function loadConfig() {
+      try {
+        const res = await fetch(`${GAS_URL}?action=config`);
+        const data = await res.json();
+        if (data.status !== 'success') throw new Error(data.message);
+
+        // 渲染房源下拉選單
+        const roomSelect = document.getElementById('roomSelect');
+        roomSelect.innerHTML = '<option value="">-- 請選擇房源 --</option>' +
+          data.rooms.map(r => `<option value="${escapeHtml(r)}">${escapeHtml(r)}</option>`).join('');
+
+        // 渲染清掃人員核取方塊
+        const cleanerGroup = document.getElementById('cleanerGroup');
+        cleanerGroup.innerHTML = data.cleaners.map(c => `
+          <label class="check-item">
+            <input type="checkbox" name="cleaner" value="${escapeHtml(c)}"> ${escapeHtml(c)}
+          </label>
+        `).join('');
+
+        // 渲染查詢分頁的人員下拉選單
+        const queryCleaner = document.getElementById('queryCleaner');
+        queryCleaner.innerHTML = '<option value="">-- 全部人員 --</option>' +
+          data.cleaners.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
+
+        // 渲染常用作業核取方塊
+        const taskGroup = document.getElementById('taskGroup');
+        taskGroup.innerHTML = data.tasks.map(t => `
+          <label class="check-item">
+            <input type="checkbox" name="task" value="${escapeHtml(t)}"> ${escapeHtml(t)}
+          </label>
+        `).join('');
+
+        configLoaded = true;
+        document.getElementById('configLoading').classList.add('hidden');
+        document.getElementById('formContent').classList.remove('hidden');
+      } catch (err) {
+        console.error(err);
+        document.getElementById('configLoading').textContent = '⚠️ 名單載入失敗，請確認 GAS 網址與部署權限。';
+      }
+    }
+
+    // 嘗試用 LINE 暱稱自動預選查詢人員（例如暱稱含「逸承」自動選中）
+    function autoMatchCleaner() {
+      if (!lineDisplayName || !configLoaded) return;
+      const select = document.getElementById('queryCleaner');
+      for (const opt of select.options) {
+        if (opt.value && (opt.value.includes(lineDisplayName) || lineDisplayName.includes(opt.value))) {
+          select.value = opt.value;
+          break;
+        }
+      }
+    }
+
+    // 事件委派：限制清掃人員最多勾選 3 位
+    document.getElementById('cleanerGroup').addEventListener('change', (e) => {
+      if (e.target.name === 'cleaner') {
+        const checked = document.querySelectorAll('input[name="cleaner"]:checked');
+        if (checked.length > 3) {
+          e.target.checked = false;
+          alert('單筆最多選擇 3 位清掃人員');
+        }
+      }
+    });
+
+    // 分頁切換
+    function switchTab(tab) {
+      const isForm = tab === 'form';
+      document.getElementById('tabForm').classList.toggle('hidden', !isForm);
+      document.getElementById('tabHistory').classList.toggle('hidden', isForm);
+      document.getElementById('btnTabForm').classList.toggle('active', isForm);
+      document.getElementById('btnTabHistory').classList.toggle('active', !isForm);
+
+      if (!isForm && configLoaded) {
+        loadHistory();
+      }
+    }
+
+    // 查詢本月歷史紀錄
+    async function loadHistory() {
+      const name = document.getElementById('queryCleaner').value;
+      const month = document.getElementById('queryMonth').value;
+      const listEl = document.getElementById('historyList');
+      const summaryEl = document.getElementById('historySummary');
+      const btn = document.getElementById('queryBtn');
+
+      btn.disabled = true;
+      btn.textContent = '查詢中...';
+      summaryEl.classList.add('hidden');
+      listEl.innerHTML = '<div class="loading-text">⏳ 正在讀取試算表紀錄...</div>';
+
+      try {
+        const url = `${GAS_URL}?action=history&name=${encodeURIComponent(name)}&month=${encodeURIComponent(month)}`;
+        const res = await fetch(url);
+        const data = await res.json();
+        if (data.status !== 'success') throw new Error(data.message);
+
+        document.getElementById('summaryLabel').textContent = `${month} ${name || '全部人員'}`;
+        document.getElementById('summaryCount').textContent = `共 ${data.records.length} 筆`;
+        summaryEl.classList.remove('hidden');
+
+        if (data.records.length === 0) {
+          listEl.innerHTML = '<div class="loading-text">此月份尚無符合的打掃紀錄</div>';
+        } else {
+          listEl.innerHTML = data.records.map(r => `
+            <div class="record-card">
+              <div class="record-top">
+                <span>📅 ${escapeHtml(r.date)}</span>
+                <span class="badge">${escapeHtml(r.room)}</span>
+              </div>
+              <div class="record-meta">
+                <div><strong>人員：</strong>${escapeHtml(r.cleaners.join('、'))}</div>
+                <div><strong>作業：</strong>${escapeHtml(r.task)}</div>
+              </div>
+            </div>
+          `).join('');
+        }
+      } catch (err) {
+        console.error(err);
+        listEl.innerHTML = '<div class="loading-text">⚠️ 查詢失敗，請稍後再試。</div>';
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '查詢紀錄';
+      }
+    }
+
+    // 送出表單回報
+    async function submitReport() {
+      const btn = document.getElementById('submitBtn');
+      const rawDate = document.getElementById('reportDate').value;
+      const room = document.getElementById('roomSelect').value;
+      const cleaners = Array.from(document.querySelectorAll('input[name="cleaner"]:checked')).map(el => el.value);
+      const tasks = Array.from(document.querySelectorAll('input[name="task"]:checked')).map(el => el.value);
+      const customTask = document.getElementById('customTask').value.trim();
+      if (customTask) tasks.push(customTask);
+
+      if (!rawDate || !room) return alert('請選擇日期與房源！');
+      if (cleaners.length === 0) return alert('請至少勾選一位清掃人員！');
+      if (tasks.length === 0) return alert('請勾選或輸入作業內容！');
+
+      btn.disabled = true;
+      btn.textContent = '資料寫入中...';
+
+      const formattedDate = rawDate.replace(/-/g, '/');
+      const taskString = tasks.join('、');
+
+      try {
+        const res = await fetch(GAS_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({
+            source: 'liff',
+            date: formattedDate,
+            room: room,
+            cleaners: cleaners,
+            task: taskString,
+            reporter: lineDisplayName || '網頁測試'
+          })
+        });
+        const result = await res.json();
+        if (result.status !== 'success') throw new Error(result.message);
+
+        if (liff.isInClient()) {
+          await liff.sendMessages([{
+            type: 'text',
+            text: `✅ 清潔回報完成\n日期：${formattedDate}\n房源：${room}\n人員：${cleaners.join('、')}\n作業：${taskString}`
+          }]);
+          liff.closeWindow();
+        } else {
+          alert('✅ 回報已成功寫入 Google 試算表！');
+          btn.disabled = false;
+          btn.textContent = '送出回報';
+        }
+      } catch (err) {
+        console.error(err);
+        alert('送出失敗，請確認網路連線後再試。');
+        btn.disabled = false;
+        btn.textContent = '送出回報';
+      }
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, m => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      })[m]);
+    }
+
+    bootstrap();
+  </script>
+</body>
+</html>
