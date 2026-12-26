@@ -16,14 +16,24 @@
     .tab-btn.active { background: #06c755; color: #fff; }
     .card { background: #fff; border-radius: 12px; padding: 15px; box-shadow: 0 2px 8px rgba(0,0,0,0.06); }
     .hidden { display: none; }
-    .group { margin-bottom: 15px; }
+    .group { margin-bottom: 16px; }
     label.title { display: block; font-weight: 700; margin-bottom: 7px; font-size: 15px; }
     .sub-hint { font-size: 12px; color: #64748b; font-weight: 400; margin-left: 4px; }
-    input[type="date"], input[type="month"], select, input[type="text"] {
+    input[type="date"], input[type="month"], select, input[type="text"], input[type="number"], textarea {
       width: 100%; padding: 10px; font-size: 15px; border: 1px solid #d0d7de;
       border-radius: 8px; background: #fff;
     }
+    textarea { resize: vertical; line-height: 1.5; }
     .two-step-select { display: flex; flex-direction: column; gap: 8px; }
+    .inline-row { display: flex; gap: 6px; margin-top: 8px; align-items: stretch; width: 100%; }
+    .inline-row input { flex: 1 1 auto; min-width: 0; width: 0; font-size: 14px; padding: 9px 10px; }
+    .small-btn {
+      padding: 0 11px; font-size: 13px; font-weight: 700; border: none; border-radius: 8px;
+      cursor: pointer; white-space: nowrap; flex: 0 0 auto;
+    }
+    .btn-main { background: #06c755; color: #fff; }
+    .btn-sup { background: #f59e0b; color: #fff; }
+    .btn-gray { background: #e2e8f0; color: #334155; }
     .selected-box {
       background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px;
       padding: 7px 10px; margin-bottom: 8px; font-size: 12px; line-height: 1.6;
@@ -34,11 +44,12 @@
     }
     .chip-main { background: #dcfce7; color: #166534; }
     .chip-sup { background: #fef3c7; color: #92400e; }
+    .chip-supply { background: #e0f2fe; color: #075985; }
     .chip button {
       border: none; background: none; color: inherit; font-weight: 700;
       cursor: pointer; padding: 0 2px; font-size: 13px; line-height: 1;
     }
-    /* 精簡版人員勾選視窗（高度固定 210px） */
+    /* 精簡版人員勾選視窗 */
     .staff-list {
       display: grid; grid-template-columns: 1fr; gap: 5px;
       max-height: 210px; overflow-y: auto; padding: 6px;
@@ -72,6 +83,24 @@
     .check-item input { width: 16px; height: 16px; accent-color: #06c755; flex-shrink: 0; margin: 0; }
     .ratio-badge { font-size: 11px; color: #64748b; margin-left: auto; flex-shrink: 0; }
 
+    /* 第 6 區：備品勾選＋數量格 */
+    .supply-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
+    .supply-card {
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+      padding: 6px 8px; border: 1px solid #d0d7de; border-radius: 7px; background: #fafafa;
+    }
+    .supply-card.active { border-color: #06c755; background: #f0fdf4; }
+    .supply-label {
+      display: flex; align-items: center; gap: 5px; font-size: 13px; font-weight: 600;
+      cursor: pointer; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+    .supply-label input { width: 16px; height: 16px; accent-color: #06c755; margin: 0; flex-shrink: 0; }
+    .qty-input {
+      width: 58px !important; padding: 5px 6px !important; font-size: 14px !important;
+      text-align: center; flex-shrink: 0;
+    }
+    .custom-qty { flex: 0 0 68px !important; width: 68px !important; text-align: center; }
+
     button.primary {
       width: 100%; padding: 13px; font-size: 16px; font-weight: 700; color: #fff;
       background: #06c755; border: none; border-radius: 10px; cursor: pointer;
@@ -88,7 +117,7 @@
     .record-top { display: flex; justify-content: space-between; align-items: center; font-weight: 700; margin-bottom: 6px; }
     .badge { background: #06c755; color: #fff; padding: 2px 8px; border-radius: 6px; font-size: 13px; }
     .score-tag { background: #dbeafe; color: #1e40af; padding: 2px 7px; border-radius: 6px; font-size: 12px; margin-left: 6px; }
-    .record-meta { font-size: 13px; color: #555; line-height: 1.55; }
+    .record-meta { font-size: 13px; color: #555; line-height: 1.55; word-break: break-word; }
     .loading-text { text-align: center; color: #666; padding: 14px 0; font-size: 13px; }
   </style>
 </head>
@@ -99,7 +128,7 @@
     <button class="tab-btn" id="btnTabHistory" onclick="switchTab('history')">📋 我的紀錄</button>
   </div>
 
-  <!-- 分頁一：新增回報 -->
+  <!-- 分頁一：新增回報（7 大區塊） -->
   <div class="card" id="tabForm">
     <div id="configLoading" class="loading-text">⏳ 正在從 Google 試算表載入最新名單與規則...</div>
 
@@ -114,40 +143,60 @@
       <div class="group">
         <label class="title">2. 選擇房源 <span class="sub-hint">(先選地區，再選房源)</span></label>
         <div class="two-step-select">
-          <select id="areaSelect">
-            <option value="">-- 請先選擇地區 --</option>
-          </select>
-          <select id="roomSelect">
-            <option value="">-- 請先選擇上方地區 --</option>
-          </select>
+          <select id="areaSelect"><option value="">-- 請先選擇地區 --</option></select>
+          <select id="roomSelect"><option value="">-- 請先選擇上方地區 --</option></select>
         </div>
       </div>
 
-      <!-- 3. 清潔人員與支援人員（精簡勾選視窗，無工號輸入框） -->
+      <!-- 3. 清潔人員與支援人員（精簡勾選＋無名字可手動新增） -->
       <div class="group">
         <label class="title">3. 清潔人員與支援人員 <span class="sub-hint">(主掃最多5位／支援最多3位)</span></label>
         <div class="selected-box" id="selectedSummary">尚未勾選人員</div>
         <div class="staff-list" id="staffList"></div>
+        <div class="inline-row">
+          <input type="text" id="customStaffInput" placeholder="名單沒有？手動輸入臨時人員姓名" />
+          <button type="button" class="small-btn btn-main" onclick="addCustomStaff('main')">+ 主掃</button>
+          <button type="button" class="small-btn btn-sup" onclick="addCustomStaff('sup')">+ 支援</button>
+        </div>
       </div>
 
-      <!-- 4. 主要作業項目（改為可複選勾選） -->
+      <!-- 4. 主要作業項目（複選＋無選項可手動輸入） -->
       <div class="group">
         <label class="title">4. 主要作業項目 <span class="sub-hint">(可複選)</span></label>
         <div class="check-grid" id="mainTaskGroup"></div>
+        <input type="text" id="customMainTask" placeholder="清單沒有？手動輸入其他主要作業（選填）" style="margin-top: 8px; font-size: 14px;" />
       </div>
 
-      <!-- 5. 現場細節備註（可複選＋文字補充） -->
+      <!-- 5. 現場細節備註（複選＋無選項可手動輸入） -->
       <div class="group">
         <label class="title">5. 現場細節備註 <span class="sub-hint">(選填，可複選)</span></label>
         <div class="check-grid" id="detailTagGroup"></div>
-        <input type="text" id="customNote" placeholder="其他文字補充（例如：床2被2浴4枕4、補平底鍋）" style="margin-top: 8px;" />
+        <input type="text" id="customDetail" placeholder="清單沒有？手動輸入其他現場細節（選填）" style="margin-top: 8px; font-size: 14px;" />
+      </div>
+
+      <!-- 6. 備品／布巾數量（動態抓 L 欄＋勾選輸入數量＋自訂新增） -->
+      <div class="group">
+        <label class="title">6. 備品／布巾數量 <span class="sub-hint">(同步自 L 欄，輸入數量自動勾選)</span></label>
+        <div class="supply-grid" id="supplyGroup"></div>
+        <div id="customSuppliesList" style="margin-top: 6px;"></div>
+        <div class="inline-row">
+          <input type="text" id="customSupplyName" placeholder="清單沒有？輸入備品名稱" />
+          <input type="number" id="customSupplyQty" class="custom-qty" min="1" inputmode="numeric" placeholder="數量" />
+          <button type="button" class="small-btn btn-main" onclick="addCustomSupply()">+ 加入</button>
+        </div>
+      </div>
+
+      <!-- 7. 備註欄 -->
+      <div class="group">
+        <label class="title" for="remarkText">7. 備註欄 <span class="sub-hint">(選填，記錄突發狀況、客訴或補物說明)</span></label>
+        <textarea id="remarkText" rows="3" placeholder="例如：客人遺留雨傘一把、冷氣遙控器需換電池..."></textarea>
       </div>
 
       <button class="primary" id="submitBtn" onclick="submitReport()">送出回報</button>
     </div>
   </div>
 
-  <!-- 分頁二：我的紀錄 -->
+  <!-- 分頁二：我的紀錄（同時支援查詢月份與指定日期） -->
   <div class="card hidden" id="tabHistory">
     <div class="group">
       <label class="title" for="queryCleaner">選擇查詢人員</label>
@@ -156,6 +205,13 @@
     <div class="group">
       <label class="title" for="queryMonth">查詢月份</label>
       <input type="month" id="queryMonth" />
+    </div>
+    <div class="group">
+      <label class="title" for="queryDate">指定日期 <span class="sub-hint">(選填，有選日期時優先依該日查詢)</span></label>
+      <div class="inline-row" style="margin-top: 0;">
+        <input type="date" id="queryDate" />
+        <button type="button" class="small-btn btn-gray" onclick="clearQueryDate()">清除日期</button>
+      </div>
     </div>
     <button class="primary" id="queryBtn" onclick="loadHistory()">查詢紀錄</button>
     <div id="historySummary" class="summary-bar hidden">
@@ -179,6 +235,7 @@
     let activeStaff = [];
     let selectedCleaners = [];
     let selectedSupporters = [];
+    let customSupplies = []; // [{ name, qty }]
 
     const now = new Date();
     const yyyy = now.getFullYear();
@@ -222,7 +279,7 @@
           allAreas.map(a => `<option value="${escapeHtml(a)}">${escapeHtml(a)}</option>`).join('');
         renderRoomOptions('');
 
-        // 2. 人員精簡勾選清單（僅顯示在職 Y）與查詢選單
+        // 2. 人員清單（第 3 區）與查詢選單
         renderStaffList();
         renderSelectedSummary();
 
@@ -232,34 +289,40 @@
             return `<option value="${escapeHtml(s.name)}">${escapeHtml(s.name + statusPart)}</option>`;
           }).join('');
 
-        // 3. 主要作業項目（可複選勾選）
+        // 3. 主要作業項目（第 4 區，F & G 欄）
         const mainTasks = data.mainTasks || [];
-        const mainTaskGroup = document.getElementById('mainTaskGroup');
-        if (mainTasks.length > 0) {
-          mainTaskGroup.innerHTML = mainTasks.map(t => `
-            <label class="check-item">
-              <input type="checkbox" name="mainTask" value="${escapeHtml(t.name)}">
-              <span>${escapeHtml(t.name)}</span>
-              ${t.ratio !== '' && t.ratio !== undefined ? `<span class="ratio-badge">${escapeHtml(t.ratio)}</span>` : ''}
-            </label>
-          `).join('');
-        } else {
-          mainTaskGroup.innerHTML = '<div class="loading-text" style="grid-column:1/-1;padding:6px 0;">（尚未於系統設定 F 欄填寫主要作業）</div>';
-        }
+        document.getElementById('mainTaskGroup').innerHTML = mainTasks.length > 0
+          ? mainTasks.map(t => `
+              <label class="check-item">
+                <input type="checkbox" name="mainTask" value="${escapeHtml(t.name)}">
+                <span>${escapeHtml(t.name)}</span>
+                ${t.ratio !== '' && t.ratio !== undefined ? `<span class="ratio-badge">${escapeHtml(t.ratio)}</span>` : ''}
+              </label>
+            `).join('')
+          : '<div class="loading-text" style="grid-column:1/-1;padding:6px 0;">（尚未於系統設定 F 欄填寫主要作業）</div>';
 
-        // 4. 現場細節備註（H 欄）
+        // 4. 現場細節備註（第 5 區，H 欄）
         const detailTags = data.detailTags || [];
-        const detailGroup = document.getElementById('detailTagGroup');
-        if (detailTags.length > 0) {
-          detailGroup.innerHTML = detailTags.map(item => `
-            <label class="check-item">
-              <input type="checkbox" name="noteTag" value="${escapeHtml(item)}">
+        document.getElementById('detailTagGroup').innerHTML = detailTags.length > 0
+          ? detailTags.map(item => `
+              <label class="check-item">
+                <input type="checkbox" name="detailTag" value="${escapeHtml(item)}">
+                <span>${escapeHtml(item)}</span>
+              </label>
+            `).join('')
+          : '<div class="loading-text" style="grid-column:1/-1;padding:6px 0;">（尚未於系統設定 H 欄填寫現場細節）</div>';
+
+        // 5. 備品／布巾數量（第 6 區，L 欄）
+        const supplyItems = data.supplyItems || ['床單', '被單', '浴巾', '枕套'];
+        document.getElementById('supplyGroup').innerHTML = supplyItems.map((item, idx) => `
+          <div class="supply-card" id="supCard_${idx}">
+            <label class="supply-label">
+              <input type="checkbox" class="supply-chk" data-idx="${idx}" data-name="${escapeHtml(item)}" onchange="onSupplyCheck(${idx})">
               <span>${escapeHtml(item)}</span>
             </label>
-          `).join('');
-        } else {
-          detailGroup.innerHTML = '<div class="loading-text" style="grid-column:1/-1;padding:6px 0;">（尚未於系統設定 H 欄填寫現場細節）</div>';
-        }
+            <input type="number" class="qty-input" id="supQty_${idx}" min="0" inputmode="numeric" placeholder="0" oninput="onSupplyQty(${idx})" />
+          </div>
+        `).join('');
 
         configLoaded = true;
         document.getElementById('configLoading').classList.add('hidden');
@@ -291,6 +354,7 @@
         }).join('');
     }
 
+    // 第 3 區：精簡人員勾選清單＋臨時人員手動新增
     function renderStaffList() {
       const container = document.getElementById('staffList');
       if (!activeStaff || activeStaff.length === 0) {
@@ -322,7 +386,7 @@
         if (selectedCleaners.includes(name)) {
           selectedCleaners = selectedCleaners.filter(x => x !== name);
         } else {
-          if (selectedCleaners.length >= 5) { alert('單筆最多勾選 5 位主掃人員'); renderStaffList(); return; }
+          if (selectedCleaners.length >= 5) { alert('單筆最多選擇 5 位主掃人員'); renderStaffList(); return; }
           selectedSupporters = selectedSupporters.filter(x => x !== name);
           selectedCleaners.push(name);
         }
@@ -330,11 +394,32 @@
         if (selectedSupporters.includes(name)) {
           selectedSupporters = selectedSupporters.filter(x => x !== name);
         } else {
-          if (selectedSupporters.length >= 3) { alert('單筆最多勾選 3 位支援人員'); renderStaffList(); return; }
+          if (selectedSupporters.length >= 3) { alert('單筆最多選擇 3 位支援人員'); renderStaffList(); return; }
           selectedCleaners = selectedCleaners.filter(x => x !== name);
           selectedSupporters.push(name);
         }
       }
+      renderStaffList();
+      renderSelectedSummary();
+    }
+
+    function addCustomStaff(role) {
+      const input = document.getElementById('customStaffInput');
+      const name = input.value.trim();
+      if (!name) return alert('請輸入人員姓名');
+
+      if (role === 'main') {
+        if (selectedCleaners.includes(name)) { input.value = ''; return; }
+        if (selectedCleaners.length >= 5) return alert('單筆最多選擇 5 位主掃人員');
+        selectedSupporters = selectedSupporters.filter(x => x !== name);
+        selectedCleaners.push(name);
+      } else {
+        if (selectedSupporters.includes(name)) { input.value = ''; return; }
+        if (selectedSupporters.length >= 3) return alert('單筆最多選擇 3 位支援人員');
+        selectedCleaners = selectedCleaners.filter(x => x !== name);
+        selectedSupporters.push(name);
+      }
+      input.value = '';
       renderStaffList();
       renderSelectedSummary();
     }
@@ -356,6 +441,69 @@
         <div><strong>主掃 (${selectedCleaners.length}/5)：</strong>${mainHtml}</div>
         <div><strong>支援 (${selectedSupporters.length}/3)：</strong>${supHtml}</div>
       `;
+    }
+
+    // 第 6 區：備品勾選與數量連動
+    function onSupplyCheck(idx) {
+      const chk = document.querySelector(`.supply-chk[data-idx="${idx}"]`);
+      const qtyEl = document.getElementById(`supQty_${idx}`);
+      const card = document.getElementById(`supCard_${idx}`);
+      if (chk.checked) {
+        if (!qtyEl.value || Number(qtyEl.value) <= 0) qtyEl.value = 1;
+        card.classList.add('active');
+      } else {
+        qtyEl.value = '';
+        card.classList.remove('active');
+      }
+    }
+
+    function onSupplyQty(idx) {
+      const chk = document.querySelector(`.supply-chk[data-idx="${idx}"]`);
+      const qtyEl = document.getElementById(`supQty_${idx}`);
+      const card = document.getElementById(`supCard_${idx}`);
+      const val = Number(qtyEl.value);
+      if (val > 0) {
+        chk.checked = true;
+        card.classList.add('active');
+      } else {
+        chk.checked = false;
+        card.classList.remove('active');
+      }
+    }
+
+    function addCustomSupply() {
+      const nameEl = document.getElementById('customSupplyName');
+      const qtyEl = document.getElementById('customSupplyQty');
+      const name = nameEl.value.trim();
+      const qty = Number(qtyEl.value) || 1;
+      if (!name) return alert('請輸入自訂備品名稱');
+
+      const existing = customSupplies.find(x => x.name === name);
+      if (existing) existing.qty = qty;
+      else customSupplies.push({ name, qty });
+
+      nameEl.value = '';
+      qtyEl.value = '';
+      renderCustomSupplies();
+    }
+
+    function removeCustomSupply(idx) {
+      customSupplies.splice(idx, 1);
+      renderCustomSupplies();
+    }
+
+    function renderCustomSupplies() {
+      const box = document.getElementById('customSuppliesList');
+      if (customSupplies.length === 0) { box.innerHTML = ''; return; }
+      box.innerHTML = customSupplies.map((s, idx) =>
+        `<span class="chip chip-supply">${escapeHtml(s.name)} ×${s.qty}<button type="button" onclick="removeCustomSupply(${idx})">×</button></span>`
+      ).join('');
+    }
+
+    // 我的紀錄：日期清除與查詢
+    function clearQueryDate() {
+      document.getElementById('queryDate').value = '';
+      loadHistory();
     }
 
     function autoMatchCleaner() {
@@ -381,6 +529,7 @@
     async function loadHistory() {
       const name = document.getElementById('queryCleaner').value;
       const month = document.getElementById('queryMonth').value;
+      const date = document.getElementById('queryDate').value;
       const listEl = document.getElementById('historyList');
       const summaryEl = document.getElementById('historySummary');
       const btn = document.getElementById('queryBtn');
@@ -391,20 +540,21 @@
       listEl.innerHTML = '<div class="loading-text">⏳ 正在讀取試算表紀錄...</div>';
 
       try {
-        const url = `${GAS_URL}?action=history&name=${encodeURIComponent(name)}&month=${encodeURIComponent(month)}`;
+        const url = `${GAS_URL}?action=history&name=${encodeURIComponent(name)}&month=${encodeURIComponent(month)}&date=${encodeURIComponent(date)}`;
         const res = await fetch(url);
         const data = await res.json();
         if (data.status !== 'success') throw new Error(data.message);
 
         const totalPts = data.records.reduce((acc, r) => acc + (typeof r.myScore === 'number' ? r.myScore : 0), 0);
-        document.getElementById('summaryLabel').textContent = `${month} ${name || '全部人員'}`;
+        const periodText = date ? date.replace(/-/g, '/') : month;
+        document.getElementById('summaryLabel').textContent = `${periodText} ${name || '全部人員'}`;
         document.getElementById('summaryCount').textContent = name
           ? `共 ${data.records.length} 筆（${totalPts.toFixed(2)} 分）`
           : `共 ${data.records.length} 筆`;
         summaryEl.classList.remove('hidden');
 
         if (data.records.length === 0) {
-          listEl.innerHTML = '<div class="loading-text">此月份尚無符合的打掃紀錄</div>';
+          listEl.innerHTML = '<div class="loading-text">查無符合條件的打掃紀錄</div>';
         } else {
           listEl.innerHTML = data.records.map(r => `
             <div class="record-card">
@@ -418,7 +568,7 @@
               <div class="record-meta">
                 <div><strong>作業：</strong>${escapeHtml(r.task)}</div>
                 <div><strong>清掃：</strong>${escapeHtml(r.cleaners.join('、'))}${r.supporters.length ? ` ｜ <strong>支援：</strong>${escapeHtml(r.supporters.join('、'))}` : ''}</div>
-                ${r.note ? `<div><strong>備註：</strong>${escapeHtml(r.note)}</div>` : ''}
+                ${r.note ? `<div><strong>明細：</strong>${escapeHtml(r.note)}</div>` : ''}
               </div>
             </div>
           `).join('');
@@ -445,21 +595,46 @@
       const btn = document.getElementById('submitBtn');
       const rawDate = document.getElementById('reportDate').value;
       const room = document.getElementById('roomSelect').value;
+
+      // 4. 主要作業（勾選 + 手動輸入）
       const selectedTasks = Array.from(document.querySelectorAll('input[name="mainTask"]:checked')).map(el => el.value);
-      const noteTags = Array.from(document.querySelectorAll('input[name="noteTag"]:checked')).map(el => el.value);
-      const customNote = document.getElementById('customNote').value.trim();
-      if (customNote) noteTags.push(customNote);
+      const customMainTask = document.getElementById('customMainTask').value.trim();
+      if (customMainTask) selectedTasks.push(customMainTask);
+
+      // 5. 現場細節（勾選 + 手動輸入）
+      const selectedDetails = Array.from(document.querySelectorAll('input[name="detailTag"]:checked')).map(el => el.value);
+      const customDetail = document.getElementById('customDetail').value.trim();
+      if (customDetail) selectedDetails.push(customDetail);
+
+      // 6. 備品／布巾數量（勾選項目 + 已加入自訂 + 尚未按加入的輸入框）
+      const supplyParts = [];
+      document.querySelectorAll('.supply-chk:checked').forEach(chk => {
+        const idx = chk.dataset.idx;
+        const name = chk.dataset.name;
+        const qty = Number(document.getElementById(`supQty_${idx}`).value) || 1;
+        supplyParts.push(`${name}${qty}`);
+      });
+      customSupplies.forEach(s => supplyParts.push(`${s.name}${s.qty}`));
+      const pendingSupName = document.getElementById('customSupplyName').value.trim();
+      if (pendingSupName) {
+        const pendingQty = Number(document.getElementById('customSupplyQty').value) || 1;
+        supplyParts.push(`${pendingSupName}${pendingQty}`);
+      }
+
+      // 7. 備註欄
+      const remark = document.getElementById('remarkText').value.trim();
 
       if (!rawDate || !room) return alert('請選擇日期、地區與房源！');
-      if (selectedCleaners.length === 0) return alert('請至少勾選一位主掃清潔人員！');
-      if (selectedTasks.length === 0) return alert('請至少勾選一項主要作業項目！');
+      if (selectedCleaners.length === 0) return alert('請至少勾選或輸入一位主掃清潔人員！');
+      if (selectedTasks.length === 0) return alert('請至少勾選或輸入一項主要作業項目！');
 
       btn.disabled = true;
       btn.textContent = '檢查重複並寫入中...';
 
       const formattedDate = rawDate.replace(/-/g, '/');
       const taskStr = selectedTasks.join('、');
-      const noteStr = noteTags.join('、');
+      const detailsStr = selectedDetails.join('、');
+      const suppliesStr = supplyParts.join('、');
 
       const payload = {
         source: 'liff',
@@ -468,7 +643,9 @@
         task: taskStr,
         cleaners: selectedCleaners,
         supporters: selectedSupporters,
-        note: noteStr,
+        details: detailsStr,
+        supplies: suppliesStr,
+        remark: remark,
         reporter: lineDisplayName || '網頁測試',
         force: false
       };
@@ -495,12 +672,19 @@
 
         if (liff.isInClient()) {
           try {
-            const supLine = selectedSupporters.length ? `\n支援：${selectedSupporters.join('、')}` : '';
-            const noteLine = noteStr ? `\n備註：${noteStr}` : '';
-            await liff.sendMessages([{
-              type: 'text',
-              text: `✅ 清潔回報完成\n日期：${formattedDate}\n房源：${room}\n人員：${selectedCleaners.join('、')}${supLine}\n作業：${taskStr}${noteLine}`
-            }]);
+            const lines = [
+              `✅ 清潔回報完成`,
+              `日期：${formattedDate}`,
+              `房源：${room}`,
+              `人員：${selectedCleaners.join('、')}`
+            ];
+            if (selectedSupporters.length) lines.push(`支援：${selectedSupporters.join('、')}`);
+            lines.push(`作業：${taskStr}`);
+            if (detailsStr) lines.push(`細節：${detailsStr}`);
+            if (suppliesStr) lines.push(`備品：${suppliesStr}`);
+            if (remark) lines.push(`備註：${remark}`);
+
+            await liff.sendMessages([{ type: 'text', text: lines.join('\n') }]);
             liff.closeWindow();
             return;
           } catch (msgErr) {
