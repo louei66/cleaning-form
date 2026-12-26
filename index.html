@@ -18,16 +18,24 @@
     .hidden { display: none; }
     .group { margin-bottom: 16px; }
     label.title { display: block; font-weight: 700; margin-bottom: 8px; font-size: 15px; }
+    .sub-hint { font-size: 12px; color: #64748b; font-weight: 400; margin-left: 4px; }
     input[type="date"], input[type="month"], select, input[type="text"] {
       width: 100%; padding: 11px; font-size: 16px; border: 1px solid #d0d7de;
       border-radius: 8px; background: #fff;
     }
+    .search-input { margin-bottom: 6px; background: #f8fafc !important; font-size: 14px !important; padding: 9px 11px !important; }
     .check-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
     .check-item {
       display: flex; align-items: center; gap: 8px; padding: 10px; font-size: 14px;
       border: 1px solid #d0d7de; border-radius: 8px; background: #fafafa; cursor: pointer;
     }
     .check-item input { width: 18px; height: 18px; accent-color: #06c755; flex-shrink: 0; }
+    .support-box { border: 1px dashed #cbd5e1; border-radius: 10px; padding: 12px; background: #f8fafc; }
+    .support-toggle {
+      width: 100%; text-align: left; background: none; border: none; padding: 0;
+      font-size: 15px; font-weight: 700; color: #334155; cursor: pointer;
+      display: flex; justify-content: space-between; align-items: center;
+    }
     button.primary {
       width: 100%; padding: 14px; font-size: 17px; font-weight: 700; color: #fff;
       background: #06c755; border: none; border-radius: 10px; cursor: pointer;
@@ -42,15 +50,15 @@
       border: 1px solid #e5e7eb; border-radius: 10px; padding: 12px; margin-bottom: 10px;
       background: #fafafa;
     }
-    .record-top { display: flex; justify-content: space-between; font-weight: 700; margin-bottom: 6px; }
+    .record-top { display: flex; justify-content: space-between; align-items: center; font-weight: 700; margin-bottom: 6px; }
     .badge { background: #06c755; color: #fff; padding: 2px 8px; border-radius: 6px; font-size: 13px; }
-    .record-meta { font-size: 13px; color: #555; line-height: 1.5; }
+    .score-tag { background: #dbeafe; color: #1e40af; padding: 2px 7px; border-radius: 6px; font-size: 12px; margin-left: 6px; }
+    .record-meta { font-size: 13px; color: #555; line-height: 1.55; }
     .loading-text { text-align: center; color: #666; padding: 20px 0; font-size: 14px; }
   </style>
 </head>
 <body>
 
-  <!-- 頂部分頁切換 -->
   <div class="tabs">
     <button class="tab-btn active" id="btnTabForm" onclick="switchTab('form')">📝 新增回報</button>
     <button class="tab-btn" id="btnTabHistory" onclick="switchTab('history')">📋 我的紀錄</button>
@@ -58,7 +66,7 @@
 
   <!-- 分頁一：新增回報 -->
   <div class="card" id="tabForm">
-    <div id="configLoading" class="loading-text">⏳ 正在從試算表載入最新名單...</div>
+    <div id="configLoading" class="loading-text">⏳ 正在從試算表載入最新名單與計分規則...</div>
 
     <div id="formContent" class="hidden">
       <div class="group">
@@ -68,25 +76,46 @@
 
       <div class="group">
         <label class="title" for="roomSelect">2. 選擇房源</label>
+        <input type="text" id="roomFilter" class="search-input" placeholder="🔍 輸入關鍵字快速篩選房源（例如：虎、忠孝、BR4）" />
         <select id="roomSelect"></select>
       </div>
 
       <div class="group">
-        <label class="title">3. 清掃人員（可複選，最多 3 位）</label>
-        <div class="check-grid" id="cleanerGroup"></div>
+        <label class="title" for="taskSelect">3. 標準作業項目 <span class="sub-hint">(決定計分係數)</span></label>
+        <select id="taskSelect"></select>
       </div>
 
       <div class="group">
-        <label class="title">4. 作業內容（可複選）</label>
-        <div class="check-grid" id="taskGroup"></div>
-        <input type="text" id="customTask" placeholder="其他補充（例如：放水菸補平底鍋）" style="margin-top: 8px;" />
+        <label class="title">4. 清掃人員 <span class="sub-hint">(可複選，最多 5 位)</span></label>
+        <div class="check-grid" id="cleanerGroup"></div>
+      </div>
+
+      <div class="group support-box">
+        <button type="button" class="support-toggle" onclick="toggleSupport()">
+          <span>5. 支援人員 <span class="sub-hint">(無支援免填，最多 3 位)</span></span>
+          <span id="supportArrow">▼ 展開</span>
+        </button>
+        <div class="check-grid hidden" id="supporterGroup" style="margin-top: 10px;"></div>
+      </div>
+
+      <div class="group">
+        <label class="title">6. 現場細節備註 <span class="sub-hint">(選填，供核對紀錄)</span></label>
+        <div class="check-grid" id="noteTagGroup">
+          <label class="check-item"><input type="checkbox" name="noteTag" value="沒問題"> 沒問題</label>
+          <label class="check-item"><input type="checkbox" name="noteTag" value="洗濾網"> 洗濾網</label>
+          <label class="check-item"><input type="checkbox" name="noteTag" value="放水菸"> 放水菸</label>
+          <label class="check-item"><input type="checkbox" name="noteTag" value="收垃圾"> 收垃圾</label>
+          <label class="check-item"><input type="checkbox" name="noteTag" value="有問題"> 有問題</label>
+          <label class="check-item"><input type="checkbox" name="noteTag" value="+公區"> +公區</label>
+        </div>
+        <input type="text" id="customNote" placeholder="其他補充（例如：床2被2浴4枕4、補平底鍋）" style="margin-top: 8px;" />
       </div>
 
       <button class="primary" id="submitBtn" onclick="submitReport()">送出回報</button>
     </div>
   </div>
 
-  <!-- 分頁二：查詢本月已回報紀錄 -->
+  <!-- 分頁二：我的紀錄 -->
   <div class="card hidden" id="tabHistory">
     <div class="group">
       <label class="title" for="queryCleaner">選擇查詢人員</label>
@@ -109,15 +138,16 @@
   </div>
 
   <script>
-    // ====== 請替換成你的設定 ======
+    // ====== 請替換成你原本的設定 ======
     const LIFF_ID = '2013293143-4vOV9jQX';
     const GAS_URL = 'https://script.google.com/macros/s/AKfycbw7Z_fVdH0VRqJmN-JHPNMvRom03YC98QSK30tZyDnjPmPUc6I4fT6SdoIjKNMZ9i120w/exec';
-    // =============================
+    // ==================================
 
     let lineDisplayName = '';
     let configLoaded = false;
+    let allRooms = [];
 
-    // 設定預設日期（今日）與預設月份（本月）
+    // 預設帶入今天日期與本月
     const now = new Date();
     const yyyy = now.getFullYear();
     const mm = String(now.getMonth() + 1).padStart(2, '0');
@@ -125,7 +155,6 @@
     document.getElementById('reportDate').value = `${yyyy}-${mm}-${dd}`;
     document.getElementById('queryMonth').value = `${yyyy}-${mm}`;
 
-    // 啟動流程：同時初始化 LIFF 與載入動態名單
     async function bootstrap() {
       await Promise.allSettled([initLiff(), loadConfig()]);
       autoMatchCleaner();
@@ -145,38 +174,40 @@
       }
     }
 
-    // 從 GAS doGet() 動態載入房源、人員與作業清單
     async function loadConfig() {
       try {
         const res = await fetch(`${GAS_URL}?action=config`);
         const data = await res.json();
         if (data.status !== 'success') throw new Error(data.message);
 
-        // 渲染房源下拉選單
-        const roomSelect = document.getElementById('roomSelect');
-        roomSelect.innerHTML = '<option value="">-- 請選擇房源 --</option>' +
-          data.rooms.map(r => `<option value="${escapeHtml(r)}">${escapeHtml(r)}</option>`).join('');
+        allRooms = data.rooms || [];
+        renderRoomOptions(allRooms);
 
-        // 渲染清掃人員核取方塊
-        const cleanerGroup = document.getElementById('cleanerGroup');
-        cleanerGroup.innerHTML = data.cleaners.map(c => `
+        // 渲染 12 項標準作業下拉選單
+        const taskSelect = document.getElementById('taskSelect');
+        taskSelect.innerHTML = '<option value="">-- 請選擇標準作業 --</option>' +
+          data.tasks.map(t => {
+            const label = t.ratio !== '' ? `${t.name}（佔比 ${t.ratio}）` : t.name;
+            return `<option value="${escapeHtml(t.name)}">${escapeHtml(label)}</option>`;
+          }).join('');
+
+        // 渲染清掃人員 (最多5人) 與支援人員 (最多3人)
+        const cleaners = data.cleaners || [];
+        document.getElementById('cleanerGroup').innerHTML = cleaners.map(c => `
           <label class="check-item">
             <input type="checkbox" name="cleaner" value="${escapeHtml(c)}"> ${escapeHtml(c)}
           </label>
         `).join('');
 
-        // 渲染查詢分頁的人員下拉選單
-        const queryCleaner = document.getElementById('queryCleaner');
-        queryCleaner.innerHTML = '<option value="">-- 全部人員 --</option>' +
-          data.cleaners.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
-
-        // 渲染常用作業核取方塊
-        const taskGroup = document.getElementById('taskGroup');
-        taskGroup.innerHTML = data.tasks.map(t => `
+        document.getElementById('supporterGroup').innerHTML = cleaners.map(c => `
           <label class="check-item">
-            <input type="checkbox" name="task" value="${escapeHtml(t)}"> ${escapeHtml(t)}
+            <input type="checkbox" name="supporter" value="${escapeHtml(c)}"> ${escapeHtml(c)}
           </label>
         `).join('');
+
+        // 渲染查詢人員下拉選單
+        document.getElementById('queryCleaner').innerHTML = '<option value="">-- 全部人員 --</option>' +
+          cleaners.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
 
         configLoaded = true;
         document.getElementById('configLoading').classList.add('hidden');
@@ -187,7 +218,61 @@
       }
     }
 
-    // 嘗試用 LINE 暱稱自動預選查詢人員（例如暱稱含「逸承」自動選中）
+    function renderRoomOptions(list) {
+      const select = document.getElementById('roomSelect');
+      const prev = select.value;
+      select.innerHTML = '<option value="">-- 請選擇房源 --</option>' +
+        list.map(r => `<option value="${escapeHtml(r)}">${escapeHtml(r)}</option>`).join('');
+      if (list.includes(prev)) select.value = prev;
+    }
+
+    // 房源關鍵字篩選
+    document.getElementById('roomFilter').addEventListener('input', (e) => {
+      const kw = e.target.value.trim().toLowerCase();
+      const filtered = kw ? allRooms.filter(r => r.toLowerCase().includes(kw)) : allRooms;
+      renderRoomOptions(filtered);
+      if (filtered.length === 1) document.getElementById('roomSelect').value = filtered[0];
+    });
+
+    // 清掃人員最多 5 位 ＋ 不可與支援人員重複
+    document.getElementById('cleanerGroup').addEventListener('change', (e) => {
+      if (e.target.name !== 'cleaner' || !e.target.checked) return;
+      const checked = document.querySelectorAll('input[name="cleaner"]:checked');
+      if (checked.length > 5) {
+        e.target.checked = false;
+        alert('單筆最多選擇 5 位清掃人員');
+        return;
+      }
+      const sameSup = document.querySelector(`input[name="supporter"][value="${CSS.escape(e.target.value)}"]:checked`);
+      if (sameSup) {
+        sameSup.checked = false;
+        alert(`「${e.target.value}」已改為主掃人員，自動取消支援勾選`);
+      }
+    });
+
+    // 支援人員最多 3 位 ＋ 不可與清掃人員重複
+    document.getElementById('supporterGroup').addEventListener('change', (e) => {
+      if (e.target.name !== 'supporter' || !e.target.checked) return;
+      const checked = document.querySelectorAll('input[name="supporter"]:checked');
+      if (checked.length > 3) {
+        e.target.checked = false;
+        alert('單筆最多選擇 3 位支援人員');
+        return;
+      }
+      const sameCln = document.querySelector(`input[name="cleaner"][value="${CSS.escape(e.target.value)}"]:checked`);
+      if (sameCln) {
+        e.target.checked = false;
+        alert(`「${e.target.value}」已在清掃人員名單中，不可同時列為支援人員`);
+      }
+    });
+
+    function toggleSupport() {
+      const box = document.getElementById('supporterGroup');
+      const arrow = document.getElementById('supportArrow');
+      const isHidden = box.classList.toggle('hidden');
+      arrow.textContent = isHidden ? '▼ 展開' : '▲ 收合';
+    }
+
     function autoMatchCleaner() {
       if (!lineDisplayName || !configLoaded) return;
       const select = document.getElementById('queryCleaner');
@@ -199,31 +284,15 @@
       }
     }
 
-    // 事件委派：限制清掃人員最多勾選 3 位
-    document.getElementById('cleanerGroup').addEventListener('change', (e) => {
-      if (e.target.name === 'cleaner') {
-        const checked = document.querySelectorAll('input[name="cleaner"]:checked');
-        if (checked.length > 3) {
-          e.target.checked = false;
-          alert('單筆最多選擇 3 位清掃人員');
-        }
-      }
-    });
-
-    // 分頁切換
     function switchTab(tab) {
       const isForm = tab === 'form';
       document.getElementById('tabForm').classList.toggle('hidden', !isForm);
       document.getElementById('tabHistory').classList.toggle('hidden', isForm);
       document.getElementById('btnTabForm').classList.toggle('active', isForm);
       document.getElementById('btnTabHistory').classList.toggle('active', !isForm);
-
-      if (!isForm && configLoaded) {
-        loadHistory();
-      }
+      if (!isForm && configLoaded) loadHistory();
     }
 
-    // 查詢本月歷史紀錄
     async function loadHistory() {
       const name = document.getElementById('queryCleaner').value;
       const month = document.getElementById('queryMonth').value;
@@ -242,8 +311,11 @@
         const data = await res.json();
         if (data.status !== 'success') throw new Error(data.message);
 
+        const totalPts = data.records.reduce((acc, r) => acc + (typeof r.myScore === 'number' ? r.myScore : 0), 0);
         document.getElementById('summaryLabel').textContent = `${month} ${name || '全部人員'}`;
-        document.getElementById('summaryCount').textContent = `共 ${data.records.length} 筆`;
+        document.getElementById('summaryCount').textContent = name
+          ? `共 ${data.records.length} 筆（${totalPts.toFixed(2)} 分）`
+          : `共 ${data.records.length} 筆`;
         summaryEl.classList.remove('hidden');
 
         if (data.records.length === 0) {
@@ -253,11 +325,15 @@
             <div class="record-card">
               <div class="record-top">
                 <span>📅 ${escapeHtml(r.date)}</span>
-                <span class="badge">${escapeHtml(r.room)}</span>
+                <div>
+                  <span class="badge">${escapeHtml(r.room)}</span>
+                  ${r.myScore !== '' ? `<span class="score-tag">${r.role} +${r.myScore}分</span>` : ''}
+                </div>
               </div>
               <div class="record-meta">
-                <div><strong>人員：</strong>${escapeHtml(r.cleaners.join('、'))}</div>
                 <div><strong>作業：</strong>${escapeHtml(r.task)}</div>
+                <div><strong>清掃：</strong>${escapeHtml(r.cleaners.join('、'))}${r.supporters.length ? ` ｜ <strong>支援：</strong>${escapeHtml(r.supporters.join('、'))}` : ''}</div>
+                ${r.note ? `<div><strong>備註：</strong>${escapeHtml(r.note)}</div>` : ''}
               </div>
             </div>
           `).join('');
@@ -271,56 +347,90 @@
       }
     }
 
-    // 送出表單回報
+    async function postToGas(payload) {
+      const res = await fetch(GAS_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify(payload)
+      });
+      return await res.json();
+    }
+
     async function submitReport() {
       const btn = document.getElementById('submitBtn');
       const rawDate = document.getElementById('reportDate').value;
       const room = document.getElementById('roomSelect').value;
+      const task = document.getElementById('taskSelect').value;
       const cleaners = Array.from(document.querySelectorAll('input[name="cleaner"]:checked')).map(el => el.value);
-      const tasks = Array.from(document.querySelectorAll('input[name="task"]:checked')).map(el => el.value);
-      const customTask = document.getElementById('customTask').value.trim();
-      if (customTask) tasks.push(customTask);
+      const supporters = Array.from(document.querySelectorAll('input[name="supporter"]:checked')).map(el => el.value);
+      const noteTags = Array.from(document.querySelectorAll('input[name="noteTag"]:checked')).map(el => el.value);
+      const customNote = document.getElementById('customNote').value.trim();
+      if (customNote) noteTags.push(customNote);
 
       if (!rawDate || !room) return alert('請選擇日期與房源！');
+      if (!task) return alert('請選擇標準作業項目！');
       if (cleaners.length === 0) return alert('請至少勾選一位清掃人員！');
-      if (tasks.length === 0) return alert('請勾選或輸入作業內容！');
 
       btn.disabled = true;
-      btn.textContent = '資料寫入中...';
+      btn.textContent = '檢查重複並寫入中...';
 
       const formattedDate = rawDate.replace(/-/g, '/');
-      const taskString = tasks.join('、');
+      const noteStr = noteTags.join('、');
+      const payload = {
+        source: 'liff',
+        date: formattedDate,
+        room: room,
+        task: task,
+        cleaners: cleaners,
+        supporters: supporters,
+        note: noteStr,
+        reporter: lineDisplayName || '網頁測試',
+        force: false
+      };
 
       try {
-        const res = await fetch(GAS_URL, {
-          method: 'POST',
-          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify({
-            source: 'liff',
-            date: formattedDate,
-            room: room,
-            cleaners: cleaners,
-            task: taskString,
-            reporter: lineDisplayName || '網頁測試'
-          })
-        });
-        const result = await res.json();
-        if (result.status !== 'success') throw new Error(result.message);
+        let result = await postToGas(payload);
 
+        // 同日同房源重複回報防呆提醒
+        if (result.status === 'duplicate') {
+          const dupList = result.existing.map(x => `• ${x.task}（人員：${x.cleaners}）`).join('\n');
+          const ok = confirm(
+            `⚠️ 重複回報提醒！\n\n系統已有 ${formattedDate}「${room}」的紀錄：\n${dupList}\n\n若搭檔已回報過，請按「取消」避免重複計分。\n若為當日不同次作業，請按「確定」強制送出。`
+          );
+          if (!ok) {
+            btn.disabled = false;
+            btn.textContent = '送出回報';
+            return;
+          }
+          payload.force = true;
+          btn.textContent = '強制寫入中...';
+          result = await postToGas(payload);
+        }
+
+        if (result.status !== 'success') throw new Error(result.message || '寫入失敗');
+
+        // 試算表寫入成功後，另外嘗試發送 LINE 群組訊息（電腦版失敗不影響寫入結果）
         if (liff.isInClient()) {
-          await liff.sendMessages([{
-            type: 'text',
-            text: `✅ 清潔回報完成\n日期：${formattedDate}\n房源：${room}\n人員：${cleaners.join('、')}\n作業：${taskString}`
-          }]);
-          liff.closeWindow();
+          try {
+            const supLine = supporters.length ? `\n支援：${supporters.join('、')}` : '';
+            const noteLine = noteStr ? `\n備註：${noteStr}` : '';
+            await liff.sendMessages([{
+              type: 'text',
+              text: `✅ 清潔回報完成\n日期：${formattedDate}\n房源：${room}\n作業：${task}\n人員：${cleaners.join('、')}${supLine}${noteLine}`
+            }]);
+            liff.closeWindow();
+            return;
+          } catch (msgErr) {
+            console.warn('群組發訊略過:', msgErr);
+            alert('✅ 資料已成功寫入 Google 試算表！\n（群組自動發訊未觸發，請確認已授權傳送訊息）');
+          }
         } else {
           alert('✅ 回報已成功寫入 Google 試算表！');
-          btn.disabled = false;
-          btn.textContent = '送出回報';
         }
       } catch (err) {
         console.error(err);
-        alert('送出失敗，請確認網路連線後再試。');
+        alert('送出失敗：' + (err.message || '請確認網路連線後再試'));
+      } finally {
         btn.disabled = false;
         btn.textContent = '送出回報';
       }
