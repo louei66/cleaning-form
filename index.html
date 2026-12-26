@@ -25,11 +25,11 @@
     }
     .two-step-select { display: flex; flex-direction: column; gap: 8px; }
     .search-input { background: #f8fafc !important; font-size: 14px !important; padding: 10px !important; }
-    .quick-row { display: flex; gap: 6px; margin-bottom: 8px; align-items: stretch; }
-    .quick-row input { flex: 1; min-width: 0; width: 0; }
+    .quick-row { display: flex; gap: 6px; margin-bottom: 8px; align-items: stretch; width: 100%; }
+    .quick-row input { flex: 1 1 auto; min-width: 0; width: 0; }
     .quick-btn {
       padding: 0 10px; font-size: 13px; font-weight: 700; border: none; border-radius: 8px;
-      cursor: pointer; white-space: nowrap; flex-shrink: 0;
+      cursor: pointer; white-space: nowrap; flex: 0 0 auto;
     }
     .btn-main { background: #06c755; color: #fff; }
     .btn-sup { background: #f59e0b; color: #fff; }
@@ -95,7 +95,7 @@
     .badge { background: #06c755; color: #fff; padding: 2px 8px; border-radius: 6px; font-size: 13px; }
     .score-tag { background: #dbeafe; color: #1e40af; padding: 2px 7px; border-radius: 6px; font-size: 12px; margin-left: 6px; }
     .record-meta { font-size: 13px; color: #555; line-height: 1.55; }
-    .loading-text { text-align: center; color: #666; padding: 20px 0; font-size: 14px; }
+    .loading-text { text-align: center; color: #666; padding: 16px 0; font-size: 14px; }
   </style>
 </head>
 <body>
@@ -110,12 +110,13 @@
     <div id="configLoading" class="loading-text">⏳ 正在從 Google 試算表載入最新名單與規則...</div>
 
     <div id="formContent" class="hidden">
+      <!-- 1. 打掃日期 -->
       <div class="group">
         <label class="title" for="reportDate">1. 打掃日期</label>
         <input type="date" id="reportDate" />
       </div>
 
-      <!-- 兩段式連動下拉：先選地區，再選房源 -->
+      <!-- 2. 兩段式連動房源下拉 -->
       <div class="group">
         <label class="title">2. 選擇房源 <span class="sub-hint">(先選地區，再選房源)</span></label>
         <div class="two-step-select">
@@ -123,19 +124,14 @@
             <option value="">-- 請先選擇地區 --</option>
           </select>
           <select id="roomSelect">
-            <option value="">-- 請選擇房源 --</option>
+            <option value="">-- 請先選擇上方地區 --</option>
           </select>
         </div>
       </div>
 
+      <!-- 3. 清潔人員與支援人員（移至第 3 區，僅顯示在職 Y） -->
       <div class="group">
-        <label class="title" for="taskSelect">3. 標準作業項目 <span class="sub-hint">(同步自系統設定)</span></label>
-        <select id="taskSelect"></select>
-      </div>
-
-      <!-- 清潔人員與支援人員（工號快選＋點選皆可） -->
-      <div class="group">
-        <label class="title">4. 清潔人員與支援人員 <span class="sub-hint">(主掃最多5位／支援最多3位)</span></label>
+        <label class="title">3. 清潔人員與支援人員 <span class="sub-hint">(主掃最多5位／支援最多3位)</span></label>
 
         <div class="quick-row">
           <input type="text" id="empQuickInput" class="search-input" placeholder="輸入工號(如 1 5)或姓名" />
@@ -145,13 +141,18 @@
 
         <div class="selected-box" id="selectedSummary">尚未選擇人員</div>
 
-        <!-- 可直接點選的人員清單 -->
         <div class="staff-list" id="staffList"></div>
       </div>
 
-      <!-- 現場細節：動態抓試算表「常用作業」點選 -->
+      <!-- 4. 主要作業項目（移至第 4 區，單選計分用） -->
       <div class="group">
-        <label class="title">5. 現場細節備註 <span class="sub-hint">(同步自「常用作業」，可複選)</span></label>
+        <label class="title" for="taskSelect">4. 主要作業項目 <span class="sub-hint">(計分依據，單選)</span></label>
+        <select id="taskSelect"></select>
+      </div>
+
+      <!-- 5. 現場細節備註（複選點選＋補充欄） -->
+      <div class="group">
+        <label class="title">5. 現場細節備註 <span class="sub-hint">(選填，可複選)</span></label>
         <div class="check-grid" id="detailTagGroup"></div>
         <input type="text" id="customNote" placeholder="其他文字補充（例如：床2被2浴4枕4、補平底鍋）" style="margin-top: 8px;" />
       </div>
@@ -160,7 +161,7 @@
     </div>
   </div>
 
-  <!-- 分頁二：我的紀錄 -->
+  <!-- 分頁二：我的紀錄（保留離職人員供核對歷史） -->
   <div class="card hidden" id="tabHistory">
     <div class="group">
       <label class="title" for="queryCleaner">選擇查詢人員</label>
@@ -188,7 +189,8 @@
     let configLoaded = false;
     let allAreas = [];
     let allRooms = [];
-    let allStaff = [];
+    let allStaff = [];     // 全部人員（供「我的紀錄」查詢）
+    let activeStaff = [];  // 僅在職 Y 人員（供「新增回報」勾選與工號快選）
     let selectedCleaners = [];
     let selectedSupporters = [];
 
@@ -221,48 +223,51 @@
         const data = await res.json();
         if (data.status !== 'success') throw new Error(data.message);
 
-        // 相容新舊資料結構，避免 GAS 未更新時整個空白
-        allRooms = (data.rooms || []).map(r => typeof r === 'string' ? { area: '全部', name: r } : r);
-        allAreas = data.areas && data.areas.length > 0
-          ? data.areas
-          : Array.from(new Set(allRooms.map(r => r.area).filter(Boolean)));
-        allStaff = (data.staff || (data.cleaners || []).map(c => ({ id: '', name: c })));
+        allRooms = data.rooms || [];
+        allAreas = data.areas || [];
+        allStaff = data.staff || [];
+        activeStaff = allStaff.filter(s => s.active);
 
-        // 1. 渲染地區下拉選單
+        // 1. 地區下拉選單
         const areaSelect = document.getElementById('areaSelect');
         areaSelect.innerHTML =
           '<option value="">-- 請先選擇地區 --</option>' +
           '<option value="__ALL__">全部地區（顯示所有房源）</option>' +
           allAreas.map(a => `<option value="${escapeHtml(a)}">${escapeHtml(a)}</option>`).join('');
-
         renderRoomOptions('');
 
-        // 2. 渲染標準作業項目下拉選單
-        const tasks = (data.tasks || []).map(t => typeof t === 'string' ? { name: t, ratio: '' } : t);
-        const taskSelect = document.getElementById('taskSelect');
-        taskSelect.innerHTML = '<option value="">-- 請選擇標準作業 --</option>' +
-          tasks.map(t => {
-            const label = t.ratio !== '' && t.ratio !== undefined ? `${t.name}（佔比 ${t.ratio}）` : t.name;
-            return `<option value="${escapeHtml(t.name)}">${escapeHtml(label)}</option>`;
-          }).join('');
-
-        // 3. 渲染人員清單（點選＋工號快選）與查詢人員選單
-        renderStaffList(allStaff);
+        // 2. 在職人員清單（第 3 區）與全部人員查詢選單（我的紀錄）
+        renderStaffList(activeStaff);
         renderSelectedSummary();
 
         document.getElementById('queryCleaner').innerHTML = '<option value="">-- 全部人員 --</option>' +
           allStaff.map(s => {
-            const label = s.id ? `[${s.id}] ${s.name}` : s.name;
-            return `<option value="${escapeHtml(s.name)}">${escapeHtml(label)}</option>`;
+            const idPart = s.id ? `[${s.id}] ` : '';
+            const statusPart = s.active ? '' : '（非在職）';
+            return `<option value="${escapeHtml(s.name)}">${escapeHtml(idPart + s.name + statusPart)}</option>`;
           }).join('');
 
-        // 4. 渲染第 5 區「現場細節備註」（動態抓取表單 E 欄「常用作業」）
-        const commonTasks = data.commonTasks || tasks.map(t => t.name);
-        document.getElementById('detailTagGroup').innerHTML = commonTasks.map(item => `
-          <label class="check-item">
-            <input type="checkbox" name="noteTag" value="${escapeHtml(item)}"> ${escapeHtml(item)}
-          </label>
-        `).join('');
+        // 3. 主要作業項目下拉選單（第 4 區，F & G 欄）
+        const mainTasks = data.mainTasks || [];
+        const taskSelect = document.getElementById('taskSelect');
+        taskSelect.innerHTML = '<option value="">-- 請選擇主要作業 --</option>' +
+          mainTasks.map(t => {
+            const label = t.ratio !== '' && t.ratio !== undefined ? `${t.name}（佔比 ${t.ratio}）` : t.name;
+            return `<option value="${escapeHtml(t.name)}">${escapeHtml(label)}</option>`;
+          }).join('');
+
+        // 4. 現場細節備註（第 5 區，H 欄）
+        const detailTags = data.detailTags || [];
+        const detailGroup = document.getElementById('detailTagGroup');
+        if (detailTags.length > 0) {
+          detailGroup.innerHTML = detailTags.map(item => `
+            <label class="check-item">
+              <input type="checkbox" name="noteTag" value="${escapeHtml(item)}"> ${escapeHtml(item)}
+            </label>
+          `).join('');
+        } else {
+          detailGroup.innerHTML = '<div class="loading-text" style="grid-column:1/-1;padding:6px 0;">（尚未於系統設定 H 欄填寫「現場細節」項目）</div>';
+        }
 
         configLoaded = true;
         document.getElementById('configLoading').classList.add('hidden');
@@ -273,7 +278,6 @@
       }
     }
 
-    // 選擇地區後連動篩選房源下拉選單
     document.getElementById('areaSelect').addEventListener('change', (e) => {
       renderRoomOptions(e.target.value);
     });
@@ -298,7 +302,7 @@
     function renderStaffList(list) {
       const container = document.getElementById('staffList');
       if (!list || list.length === 0) {
-        container.innerHTML = '<div class="loading-text">⚠️ 尚無人員名單，請確認 GAS 已部署「新版本」</div>';
+        container.innerHTML = '<div class="loading-text">尚無在職人員（請確認系統設定 E 欄已標記 Y）</div>';
         return;
       }
       container.innerHTML = list.map(s => {
@@ -340,6 +344,7 @@
       refreshStaffUI();
     }
 
+    // 工號／姓名快選（僅從在職名單 activeStaff 比對）
     function quickAddByCode(role) {
       const input = document.getElementById('empQuickInput');
       const raw = input.value.trim();
@@ -350,9 +355,9 @@
 
       tokens.forEach(tk => {
         const lower = tk.toLowerCase();
-        let matched = allStaff.find(s => s.id.toLowerCase() === lower);
+        let matched = activeStaff.find(s => s.id.toLowerCase() === lower);
         if (!matched) {
-          const byName = allStaff.filter(s => s.name.toLowerCase().includes(lower));
+          const byName = activeStaff.filter(s => s.name.toLowerCase().includes(lower));
           if (byName.length === 1) matched = byName[0];
         }
         if (!matched) {
@@ -375,7 +380,7 @@
       });
 
       if (notFound.length > 0) {
-        alert(`找不到工號或人員：${notFound.join('、')}`);
+        alert(`找不到在職工號或人員：${notFound.join('、')}`);
       } else {
         input.value = '';
       }
@@ -394,8 +399,8 @@
     function refreshStaffUI() {
       const kw = empQuickInput.value.trim().toLowerCase();
       const filtered = kw
-        ? allStaff.filter(s => s.id.toLowerCase().includes(kw) || s.name.toLowerCase().includes(kw))
-        : allStaff;
+        ? activeStaff.filter(s => s.id.toLowerCase().includes(kw) || s.name.toLowerCase().includes(kw))
+        : activeStaff;
       renderStaffList(filtered);
       renderSelectedSummary();
     }
@@ -403,11 +408,11 @@
     function renderSelectedSummary() {
       const box = document.getElementById('selectedSummary');
       if (selectedCleaners.length === 0 && selectedSupporters.length === 0) {
-        box.innerHTML = '<span style="color:#94a3b8;">尚未選擇人員（可輸入工號按「+ 主掃 / + 支援」，或直接點下方清單）</span>';
+        box.innerHTML = '<span style="color:#94a3b8;">尚未選擇人員（可輸入工號按「+ 主掃 / + 支援」，或點下方清單）</span>';
         return;
       }
       const getLabel = (name) => {
-        const s = allStaff.find(x => x.name === name);
+        const s = activeStaff.find(x => x.name === name);
         return s && s.id ? `${s.id} ${name}` : name;
       };
       const mainHtml = selectedCleaners.map(n =>
@@ -516,8 +521,8 @@
       if (customNote) noteTags.push(customNote);
 
       if (!rawDate || !room) return alert('請選擇日期、地區與房源！');
-      if (!task) return alert('請選擇標準作業項目！');
       if (selectedCleaners.length === 0) return alert('請至少選擇一位主掃清潔人員！');
+      if (!task) return alert('請選擇主要作業項目！');
 
       btn.disabled = true;
       btn.textContent = '檢查重複並寫入中...';
@@ -562,7 +567,7 @@
             const noteLine = noteStr ? `\n備註：${noteStr}` : '';
             await liff.sendMessages([{
               type: 'text',
-              text: `✅ 清潔回報完成\n日期：${formattedDate}\n房源：${room}\n作業：${task}\n人員：${selectedCleaners.join('、')}${supLine}${noteLine}`
+              text: `✅ 清潔回報完成\n日期：${formattedDate}\n房源：${room}\n人員：${selectedCleaners.join('、')}${supLine}\n作業：${task}${noteLine}`
             }]);
             liff.closeWindow();
             return;
